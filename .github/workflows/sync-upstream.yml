@@ -1,0 +1,72 @@
+name: Sync Upstream (同步官方更新)
+
+on:
+  workflow_dispatch:
+    inputs:
+      upstream_ref:
+        description: "上游分支或标签 (Upstream ref)"
+        required: false
+        default: "upstream/main"
+        type: string
+      run_tests:
+        description: "合并后运行 Web UI 测试套件"
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    name: Merge Blueforcer/awtrix-ng & Rebuild Chinese Web UI
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout fork repository
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: webui/test/package-lock.json
+
+      - name: Install Web UI test dependencies
+        if: ${{ inputs.run_tests }}
+        working-directory: webui/test
+        run: npm ci
+
+      - name: Configure Git identity
+        run: |
+          git config user.name "${GITHUB_ACTOR}"
+          git config user.email "${GITHUB_ACTOR_ID}+${GITHUB_ACTOR}@users.noreply.github.com"
+
+      - name: Sync upstream, rebuild Web UI, verify & push
+        env:
+          UPSTREAM_REF: ${{ inputs.upstream_ref || 'upstream/main' }}
+          RUN_TESTS: ${{ inputs.run_tests }}
+        run: |
+          ARGS=(--upstream-ref "$UPSTREAM_REF" --push)
+          if [ "$RUN_TESTS" != "true" ]; then
+            ARGS+=(--skip-tests)
+          fi
+          python3 scripts/sync_upstream.py "${ARGS[@]}" | tee sync.log
+
+      - name: Write job summary
+        if: always()
+        run: |
+          {
+            echo "## 上游同步结果 (Upstream Sync Summary)"
+            echo ""
+            echo '```text'
+            cat sync.log || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

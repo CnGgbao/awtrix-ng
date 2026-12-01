@@ -5,6 +5,7 @@
   "shared/dom.js",
   "shared/strings.js",
   "settings/fields.js",
+  "shared/i18n-zh.js",
   "generated/timezones.js",
   "settings/timezones.js",
   "system/fields.js",
